@@ -1,6 +1,6 @@
 ---
 name: property-search
-description: MUST use for semantic property descriptions (Week 6 embeddings), and California city housing market conditions, median home prices, days on market, above/below list price, and price trends (Week 5 database statistics). Also use for active property searches and follow-up preferences (Week 4), direct searches, parsing, and sold comps.
+description: MUST use for similar-home recommendations by MLS listing ID (Week 7), semantic property descriptions (Week 6 embeddings), and California city housing market conditions, median home prices, days on market, above/below list price, and price trends (Week 5 database statistics). Also use for active property searches and follow-up preferences (Week 4), direct searches, parsing, and sold comps.
 ---
 
 # Property Search
@@ -8,6 +8,25 @@ description: MUST use for semantic property descriptions (Week 6 embeddings), an
 Use this skill to query active MLS listings, retrieve sold comps, or explicitly
 parse a free-text property search into structured filters.
 Requires Node.js and npm with `npx tsx` available.
+
+For requests to find similar homes to an MLS listing and compare prices with sold
+properties, ALWAYS execute Week 7 below and return its actual output verbatim.
+This route takes precedence over Week 3–6 routes for listing-based recommendations.
+Use the explicit MLS listing ID, or the ID of a clearly identified previously
+returned listing in this user's conversation. If that reference is ambiguous,
+ask which MLS listing. Never invent IDs, recommendations, or comp statistics.
+
+```bash
+cd "/mnt/c/Users/seanp/Documents/GitHub/IDX-Exchange-Agentic-AI" && \
+npx tsx skills/property-search/scripts/recommend-properties.ts '<listing ID>'
+```
+
+Shell-escape the ID using the message rules below. Week 7 evaluates at most 50
+comparable active candidates, returns up to five using 60-point structured plus
+40-point Gemini cosine scoring, and validates prices against same-city residential
+sales within 80–120% of square footage in the previous six months. Report missing
+recent comps honestly; never extend the date range or substitute estimates.
+Requires the existing MySQL environment and `GEMINI_API_KEY`.
 
 For city market questions about housing market conditions, prices, median sold
 price, days on market, above/below list price, or price trends, ALWAYS execute the
