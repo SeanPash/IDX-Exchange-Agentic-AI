@@ -15,6 +15,7 @@ export function formatPropertyCards(listings: ListingRow[]): string {
   return listings.map((listing) => {
     const lines = [
       `${listing.L_Address ?? "Address unavailable"}, ${listing.L_City ?? "City unavailable"}`,
+      ...(listing.L_ListingID ? [`MLS: ${listing.L_ListingID}`] : []),
       `Price: ${listing.price == null ? "Unavailable" : "$" + Number(listing.price).toLocaleString("en-US")}`,
       `${listing.beds ?? "?"} beds | ${listing.baths ?? "?"} baths | ${listing.sqft ?? "?"} sq ft`,
       `Type: ${listing.type ?? "Unavailable"}`,

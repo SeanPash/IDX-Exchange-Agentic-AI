@@ -14,7 +14,6 @@ export async function handlePropertySearch(userId: string, message: string, sear
   const session = updateSession(userId, {
     ...updates,
     conversationStep: getSession(userId).conversationStep + 1,
-    lastResults: undefined,
   });
 
   if (!session.city) return "Which city would you like to search in?";
