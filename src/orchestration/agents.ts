@@ -8,8 +8,9 @@ import { getMarketSummary, formatMarketSummary } from "../skills/property-search
 import { getSoldComps } from "../skills/property-search/getSoldComps";
 import { recommendProperties, formatRecommendations } from "../skills/property-search/recommendProperties";
 import { runRag } from "../rag/bridge";
+import { composeEmailDraft } from "../email/compose";
 
-export type AgentResult = { agent: AgentName; content: string; listings?: Awaited<ReturnType<typeof searchActiveListings>>; semanticMatches?: Awaited<ReturnType<typeof semanticSearch>>["matches"]; recommendations?: Awaited<ReturnType<typeof recommendProperties>> };
+export type AgentResult = { agent: AgentName; content: string; listings?: Awaited<ReturnType<typeof searchActiveListings>>; semanticMatches?: Awaited<ReturnType<typeof semanticSearch>>["matches"]; recommendations?: Awaited<ReturnType<typeof recommendProperties>>; marketSummary?: Awaited<ReturnType<typeof getMarketSummary>> };
 export type AgentContext = { userId: string; completed: AgentResult[] };
 type Agent = (request: Request, context: AgentContext) => Promise<AgentResult>;
 
@@ -37,7 +38,8 @@ const propertySearchAgent: Agent = async (request, { userId }) => {
 const marketStatsAgent: Agent = async request => {
   const city = request.city;
   if (!city) return { agent: "marketStatsAgent", content: "Which city would you like market statistics for?" };
-  if (/\b(?:in|during|for)\s+(?:20\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+20\d{2})\b|\b(?:last|past|previous)\s+\d+\s+(?:months?|years?)\b/i.test(request.text)) {
+  if (/\b(?:in|during|for)\s+(?:20\d{2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+20\d{2})\b/i.test(request.text) ||
+      /\b(?:last|past|previous)\s+(?!12\s+months?\b)\d+\s+(?:months?|years?)\b/i.test(request.text)) {
     return { agent: "marketStatsAgent", content: "Market statistics currently support only the previous 12 completed calendar months. The requested reporting period cannot be answered from this summary." };
   }
   if (/\b(?:sold comps|comparable sales|recent sales)\b/i.test(request.text)) {
@@ -46,7 +48,7 @@ const marketStatsAgent: Agent = async request => {
   }
   const summary = await getMarketSummary(city);
   const formatted = formatMarketSummary(city, summary);
-  return { agent: "marketStatsAgent", content: summary ? `${formatted}\nAverage sold price: $${summary.averageClosePrice.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : formatted };
+  return { agent: "marketStatsAgent", content: summary ? `${formatted}\nAverage sold price: $${summary.averageClosePrice.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : formatted, marketSummary: summary };
 };
 
 const recommendationAgent: Agent = async (request, { userId }) => {
@@ -68,20 +70,8 @@ const ragAgent: Agent = async request => {
   return { agent: "ragAgent", content: sources.length && !/\bSources?:/i.test(answer) ? `${answer}\n\nSources: ${sources.join(", ")}` : answer };
 };
 
-const emailDraftAgent: Agent = async (request, { userId, completed }) => {
-  const market = completed.find(result => result.agent === "marketStatsAgent");
-  const search = completed.find(result => result.agent === "propertySearchAgent");
-  if (/\b(?:market|prices?|trends?|statistics|sales)\b/i.test(request.text) && !market) {
-    return { agent: "emailDraftAgent", content: "The requested market information was unavailable, so no market email draft was created." };
-  }
-  const listing = getSession(userId).lastResults?.[0];
-  const city = request.city || getSession(userId).city || listing?.L_City || undefined;
-  let material = market?.content || search?.content;
-  if (!material && listing) material = [listing.L_Address || "Address unavailable", listing.L_City || "City unavailable", `MLS ${listing.L_ListingID}`, `Price: ${listing.price == null ? "Unavailable" : "$" + Number(listing.price).toLocaleString("en-US")}`, `${listing.beds ?? "?"} beds | ${listing.baths ?? "?"} baths | ${listing.sqft ?? "?"} sq ft`].join("\n");
-  if (!material) return { agent: "emailDraftAgent", content: "Please provide a city, property search, or previously discussed listing to summarize in the email draft." };
-  const recipient = request.text.match(/\bto\s+([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})\b/i)?.[1];
-  const subject = market ? `${city || "Housing"} market summary` : `${city || "Property"} property summary`;
-  return { agent: "emailDraftAgent", content: `Email draft (not sent)\n${recipient ? `To: ${recipient}\n` : ""}Subject: ${subject}\n\nHello,\n\n${material}\n\nBest regards` };
-};
+const emailDraftAgent: Agent = async (request, { userId, completed }) => ({
+  agent: "emailDraftAgent", content: await composeEmailDraft(request, userId, completed),
+});
 
 export const agentRegistry: Record<AgentName, Agent> = { propertySearchAgent, marketStatsAgent, recommendationAgent, ragAgent, emailDraftAgent };

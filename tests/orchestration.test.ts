@@ -116,9 +116,9 @@ describe("Week 9 orchestration", () => {
   it("drafts only after market data is available", async () => {
     const result = await orchestrate("Draft an email summarizing the Pasadena housing market", "alice");
     expect(result.executed).toEqual(["marketStatsAgent", "emailDraftAgent"]);
-    expect(result.response).toContain("Email draft (not sent)");
+    expect(result.response).toContain("Status: Pending approval");
     expect(result.response).toContain("Subject: Pasadena market summary");
-    expect(result.response).not.toContain("To:");
+    expect(result.response).toContain("To: Recipient needed");
   });
   it("runs independent search and market operations concurrently", async () => {
     let releaseSearch!: (value: string) => void;

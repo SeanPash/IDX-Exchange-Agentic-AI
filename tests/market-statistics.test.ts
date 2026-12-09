@@ -3,14 +3,17 @@ import { query } from "../src/tools/database";
 import { getMarketSummary, formatMarketSummary, summarizeMarketTrend } from "../src/skills/property-search/marketStatistics";
 
 vi.mock("../src/tools/database", () => ({ query: vi.fn() }));
-const sale = (price: number | string | null, list: number | string | null = 100, dom: number | null = 10, month = "2026-01") =>
-  ({ month, ClosePrice: price, ListPrice: list, DaysOnMarket: dom });
+const monthly = (month: string, soldCount: number, sumClose: number, sumDom: number, domCount: number,
+  sumRatio: number, ratioCount: number, medianPrice: number) =>
+  ({ month, soldCount, sumClose, sumDom, domCount, sumRatio, ratioCount,
+    sumPpsf: 0, ppsfCount: 0, medianPrice });
 
 describe("Week 5 market statistics", () => {
   beforeEach(() => vi.mocked(query).mockReset());
 
   it("calculates exact even median, mean ratios, DOM and monthly data using the requested city", async () => {
-    vi.mocked(query).mockResolvedValue([sale("300", 200, 0), sale(100), sale(200, 200, 20), sale(1000, 500, 30, "2026-02")]);
+    vi.mocked(query).mockResolvedValue([monthly("2026-01", 3, 600, 30, 3, 350, 3, 250),
+      monthly("2026-02", 1, 1000, 30, 1, 200, 1, 250)]);
     const result = await getMarketSummary("  sAn DiEgO  ");
     expect(result).toMatchObject({ city: "sAn DiEgO", soldCount: 4, medianClosePrice: 250,
       averageClosePrice: 400, averageDaysOnMarket: 15, listToClosePercent: 137.5 });
@@ -24,7 +27,8 @@ describe("Week 5 market statistics", () => {
     expect(sql).toContain("PropertyType = 'Residential'");
     expect(sql).toContain("INTERVAL 12 MONTH");
     expect(sql).toContain("CloseDate <");
-    expect(sql).not.toContain("LIMIT");
+    expect(sql).toContain("LIMIT 12");
+    expect(sql).toContain("GROUP BY month");
     const text = formatMarketSummary("sAn DiEgO", result);
     for (const label of ["Median sold price: $250", "Average days on market: 15.0", "List-to-close ratio: 137.5%", "12-month trend:"]) {
       expect(text).toContain(label);
@@ -32,10 +36,10 @@ describe("Week 5 market statistics", () => {
   });
 
   it("calculates odd median and excludes invalid prices, denominators and DOM", async () => {
-    vi.mocked(query).mockResolvedValue([sale(300, 0, null), sale(100, null, -1), sale(200, 100, 0), sale(0), sale(null), sale(-1)]);
+    vi.mocked(query).mockResolvedValue([monthly("2026-01", 3, 600, 0, 1, 200, 1, 200)]);
     expect(await getMarketSummary("Pasadena")).toMatchObject({ soldCount: 3, medianClosePrice: 200,
       listToClosePercent: 200, ratioSampleCount: 1, averageDaysOnMarket: 0, domSampleCount: 1 });
-    vi.mocked(query).mockResolvedValue([sale(100, 0, null)]);
+    vi.mocked(query).mockResolvedValue([monthly("2026-01", 1, 100, 0, 0, 0, 0, 100)]);
     const summary = await getMarketSummary("Irvine");
     expect(summary).toMatchObject({ medianClosePrice: 100, listToClosePercent: null, averageDaysOnMarket: null });
     expect(formatMarketSummary("Irvine", summary)).toContain("List-to-close ratio: Unavailable");

@@ -9,7 +9,9 @@ function cityFrom(text: string): string | undefined {
   const patterns = [
     /\bin\s+([A-Za-z][A-Za-z\s]*?)(?=\s+(?:under|below|with|for|and|housing|home|market|prices|sales|trends|during|over|this|last)\b|[?.!,]|$)/i,
     /\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+(?:housing|home|real estate)\s+market\b/,
+    /\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+market report\b/,
     /\b(?:market|prices|sales|trends)\s+(?:for|of)\s+([A-Za-z][A-Za-z\s]*?)(?=[?.!,]|$)/i,
+    /\bmarket report\s+(?:for|of)\s+([A-Za-z][A-Za-z\s]*?)(?=\s+to\s+\S+@|[?.!,]|$)/i,
   ];
   for (const pattern of patterns) {
     const match = text.match(pattern)?.[1]?.trim();
@@ -21,7 +23,7 @@ function cityFrom(text: string): string | undefined {
 export function classifyIntent(query: string, session?: UserSession): Classification {
   const text = query.trim();
   if (!text) return { intent: "unknown", requests: [], dependentEmail: false };
-  const email = /\b(?:draft|compose|write|prepare)\b.*\b(?:email|e-mail|message)\b|\bemail\s+draft\b/i.test(text);
+  const email = /\b(?:draft|compose|write|prepare|create)\b.*\b(?:email|e-mail|message|market report)\b|\bemail\s+draft\b|\bemail me\b/i.test(text);
   const recommend = /\b(?:similar|recommend(?:ation|ations)?|like\s+(?:the|this)\s+(?:first|second|third|listing|property))\b/i.test(text) && /\b(?:propert|home|listing|MLS|similar|recommend)/i.test(text);
   const definition = /^\s*(?:what|define|explain)\b.*\b(?:mean|definition|stand\s+for)\b/i.test(text) ||
     /^\s*what\s+is\s+(?:a|the)?\s*(?:list.to.close ratio|DOM|days on market)\s*[?.!]?\s*$/i.test(text);
@@ -29,7 +31,7 @@ export function classifyIntent(query: string, session?: UserSession): Classifica
     !definition;
   const knowledge = /\b(?:what\s+(?:does|is|are)|define|explain|meaning|definition|columns?|fields?|terminology|stand\s+for)\b/i.test(text) &&
     (/\b(?:DOM|MLS|california_sold|column|field|ratio|term|mean|definition|stand\s+for|days\s+on\s+market)\b/i.test(text) || !market);
-  const search = !recommend && !definition && /\b(?:find|show|search|looking\s+for|homes?|houses?|condos?|properties|listings?|under\s+\$?[\d,.]+[kKmM]?)\b/i.test(text) &&
+  const search = !recommend && !definition && (!email || /\b(?:find|show|search for|looking for)\b/i.test(text)) && /\b(?:find|show|search|looking\s+for|homes?|houses?|condos?|properties|listings?|under\s+\$?[\d,.]+[kKmM]?)\b/i.test(text) &&
     (!market || /\b(?:find|show|search|looking\s+for|listings?)\b/i.test(text));
   const followup = !email && !market && !knowledge && !recommend && !!session?.conversationStep &&
     (/\b(?:under|below|budget|beds?|bedrooms?|baths?|condo|townhouse|pool|view|sqft|single family|in\s+[A-Z])\b/i.test(text) || /^(?:reset|clear|start over)$/i.test(text));

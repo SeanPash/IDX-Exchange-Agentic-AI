@@ -1,62 +1,65 @@
 import { query } from "../../tools/database";
 
 type Numeric = number | string | null;
-type MarketRow = { month: string; ClosePrice: Numeric; ListPrice: Numeric; DaysOnMarket: Numeric };
+type MonthlyRow = {
+  month: string; soldCount: Numeric; sumClose: Numeric; sumDom: Numeric; domCount: Numeric;
+  sumRatio: Numeric; ratioCount: Numeric; sumPpsf: Numeric; ppsfCount: Numeric; medianPrice: Numeric;
+};
 
-function validNumber(value: Numeric, minimum: number): number | null {
-  if (value === null || String(value).trim() === "") return null;
-  const number = Number(value);
-  return Number.isFinite(number) && number >= minimum ? number : null;
+function numeric(value: Numeric): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function average(values: number[]) {
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
-}
-
-function metrics(rows: MarketRow[]) {
-  const prices = rows.map(row => Number(row.ClosePrice)).sort((a, b) => a - b);
-  const middle = Math.floor(prices.length / 2);
-  const ratios = rows.flatMap(row => {
-    const listPrice = validNumber(row.ListPrice, Number.MIN_VALUE);
-    return listPrice === null ? [] : [Number(row.ClosePrice) / listPrice * 100];
-  });
-  const days = rows.flatMap(row => {
-    const dom = validNumber(row.DaysOnMarket, 0);
-    return dom === null ? [] : [dom];
-  });
-  return {
-    soldCount: rows.length,
-    medianClosePrice: prices.length % 2 ? prices[middle] : prices[middle - 1] / 2 + prices[middle] / 2,
-    averageClosePrice: average(prices)!,
-    averageDaysOnMarket: average(days),
-    listToClosePercent: average(ratios),
-    domSampleCount: days.length,
-    ratioSampleCount: ratios.length,
-  };
+function average(sum: number, count: number): number | null {
+  return count > 0 ? sum / count : null;
 }
 
 export async function getMarketSummary(city: string) {
   city = city.trim();
   if (!city) throw new Error("City is required.");
-  const rows = await query<MarketRow>(`
-    SELECT DATE_FORMAT(CloseDate, '%Y-%m') AS month, ClosePrice, ListPrice, DaysOnMarket
-    FROM california_sold
-    WHERE City = ? AND PropertyType = 'Residential' AND ClosePrice > 0
-      AND CloseDate >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 12 MONTH)
-      AND CloseDate < DATE_FORMAT(CURDATE(), '%Y-%m-01')
-    ORDER BY CloseDate
+  const rows = await query<MonthlyRow>(`
+    WITH sales AS (
+      SELECT DATE_FORMAT(CloseDate, '%Y-%m') AS month, ClosePrice, ListPrice, DaysOnMarket, LivingArea
+      FROM california_sold
+      WHERE City = ? AND PropertyType = 'Residential' AND ClosePrice > 0
+        AND CloseDate >= DATE_SUB(DATE_FORMAT(CURDATE(), '%Y-%m-01'), INTERVAL 12 MONTH)
+        AND CloseDate < DATE_FORMAT(CURDATE(), '%Y-%m-01')
+    ), ranked AS (
+      SELECT ClosePrice, ROW_NUMBER() OVER (ORDER BY ClosePrice) AS position,
+        COUNT(*) OVER () AS total FROM sales
+    ), med AS (
+      SELECT AVG(ClosePrice) AS medianPrice FROM ranked
+      WHERE position IN (FLOOR((total + 1) / 2), FLOOR((total + 2) / 2))
+    ), monthly AS (
+      SELECT month, COUNT(*) AS soldCount, SUM(ClosePrice) AS sumClose,
+        SUM(CASE WHEN DaysOnMarket >= 0 THEN DaysOnMarket ELSE 0 END) AS sumDom,
+        SUM(CASE WHEN DaysOnMarket >= 0 THEN 1 ELSE 0 END) AS domCount,
+        SUM(CASE WHEN ListPrice > 0 THEN ClosePrice / ListPrice * 100 ELSE 0 END) AS sumRatio,
+        SUM(CASE WHEN ListPrice > 0 THEN 1 ELSE 0 END) AS ratioCount,
+        SUM(CASE WHEN LivingArea > 0 THEN ClosePrice / LivingArea ELSE 0 END) AS sumPpsf,
+        SUM(CASE WHEN LivingArea > 0 THEN 1 ELSE 0 END) AS ppsfCount
+      FROM sales GROUP BY month
+    )
+    SELECT monthly.*, med.medianPrice FROM monthly CROSS JOIN med ORDER BY month LIMIT 12
   `, [city]);
-  const usable = rows.filter(row => validNumber(row.ClosePrice, Number.MIN_VALUE) !== null);
-  if (!usable.length) return null;
-  const grouped = new Map<string, MarketRow[]>();
-  for (const row of usable) {
-    const group = grouped.get(row.month) ?? [];
-    group.push(row);
-    grouped.set(row.month, group);
-  }
-  const monthly = [...grouped].sort(([a], [b]) => a.localeCompare(b))
-    .map(([month, sales]) => ({ month, ...metrics(sales) }));
-  return { city, ...metrics(usable), monthly };
+  if (!rows.length) return null;
+  const monthly = rows.map(row => ({
+    month: row.month, soldCount: numeric(row.soldCount), medianClosePrice: numeric(row.medianPrice),
+    averageClosePrice: average(numeric(row.sumClose), numeric(row.soldCount))!,
+    averageDaysOnMarket: average(numeric(row.sumDom), numeric(row.domCount)),
+    averagePricePerSqFt: average(numeric(row.sumPpsf), numeric(row.ppsfCount)),
+    listToClosePercent: average(numeric(row.sumRatio), numeric(row.ratioCount)),
+    domSampleCount: numeric(row.domCount), ratioSampleCount: numeric(row.ratioCount),
+  }));
+  const sum = (field: keyof MonthlyRow) => rows.reduce((total, row) => total + numeric(row[field] as Numeric), 0);
+  const soldCount = sum("soldCount");
+  return { city, soldCount, medianClosePrice: numeric(rows[0].medianPrice),
+    averageClosePrice: average(sum("sumClose"), soldCount)!,
+    averageDaysOnMarket: average(sum("sumDom"), sum("domCount")),
+    averagePricePerSqFt: average(sum("sumPpsf"), sum("ppsfCount")),
+    listToClosePercent: average(sum("sumRatio"), sum("ratioCount")),
+    domSampleCount: sum("domCount"), ratioSampleCount: sum("ratioCount"), monthly };
 }
 
 export function summarizeMarketTrend(monthly: { month: string; averageClosePrice: number }[]) {

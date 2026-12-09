@@ -53,7 +53,7 @@ describe("Week 11 persistent email approval", () => {
     expect(previewDraft(edited)).toContain("Updated body");
     await cancelDraft(user, draft.id);
     expect((await getDraft(user, draft.id))?.status).toBe("cancelled");
-    expect(await approveAndSend(user, `Send draft ${draft.id}`, send)).toContain("no longer pending");
+    expect(await approveAndSend(user, `Send draft ${draft.id}`, send)).toContain("cannot be sent again");
     expect(send).not.toHaveBeenCalled();
   });
 

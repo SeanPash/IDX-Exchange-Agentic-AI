@@ -97,9 +97,10 @@ async function locked<T>(ownerId: string, id: string, operation: () => Promise<T
 
 export async function selectDraft(ownerId: string, id?: string): Promise<EmailDraft | null> {
   if (id) return getDraft(ownerId, id);
-  const pending = (await listDrafts(ownerId)).filter(draft => draft.status === "pending_approval");
+  const drafts = await listDrafts(ownerId);
+  const pending = drafts.filter(draft => draft.status === "pending_approval");
   if (pending.length > 1) throw new Error(`Multiple drafts are pending. Specify a draft ID: ${pending.map(draft => draft.id).join(", ")}.`);
-  return pending[0] || null;
+  return pending[0] || (drafts.length === 1 ? drafts[0] : null);
 }
 
 export async function editDraft(ownerId: string, id: string, updates: { recipient?: string; subject?: string; body?: string }): Promise<EmailDraft> {
@@ -150,7 +151,9 @@ export async function approveAndSend(ownerId: string, message: string, sender: E
   try {
     claimed = await locked(ownerId, selected.id, async () => {
       const current = await getDraft(ownerId, selected.id);
-      if (!current || current.status !== "pending_approval") throw new Error("This draft is no longer pending approval.");
+      if (!current) throw new Error("No matching draft was found for this conversation.");
+      if (current.status === "sending") throw new Error("Delivery status is uncertain. Do not resend this draft; reconcile it first.");
+      if (current.status !== "pending_approval") throw new Error(`This draft is ${current.status} and cannot be sent again.`);
       if (!current.recipient || !validRecipient(current.recipient)) throw new Error("Add a valid recipient and review the draft before sending.");
       if (!validText(current.subject) || !current.body.trim() || current.previewHash !== fingerprint(current)) throw new Error("Draft content changed. Review the updated draft before sending.");
       const next: EmailDraft = { ...current, status: "sending", updatedAt: new Date().toISOString() };

@@ -1,6 +1,6 @@
 ---
 name: property-search
-description: Handle WhatsApp and other real estate messages, including short follow-ups, property searches, market statistics, recommendations, knowledge questions, mixed requests, and draft-only emails through the central TypeScript orchestrator.
+description: Handle WhatsApp and other real estate messages, including searches, markets, recommendations, knowledge, email drafts, recipient follow-ups, and explicit email approval or cancellation through the central TypeScript orchestrator.
 ---
 
 # Property Search
@@ -10,6 +10,9 @@ real estate terminology, the `california_sold` schema, recommendations, or
 email drafts, and every short follow-up in an ongoing real estate conversation,
 execute the central orchestrator once. It chooses the needed
 agents, runs independent work in parallel, and formats the complete response.
+This also applies to recipient addresses, draft edits, and explicit send or
+cancel messages. Pass the user's exact text to the CLI once. Do not interpret
+approval yourself, use another email tool, or send an email outside this CLI.
 Do not select individual Week 2–8 scripts for an incoming user message.
 For media without usable text, ask the sender for a text request.
 
@@ -38,8 +41,10 @@ Return the complete stdout as the answer through the current OpenClaw channel.
 Do not answer independently or run a second property agent. Include both sections of a mixed
 request, any missing-data statement, and every RAG `Sources:` line. Never
 replace the orchestrator result with unsupported model knowledge. The
-orchestrator stores search context for the session ID across processes and
-only composes email drafts; it does not send email.
+orchestrator stores search and email draft context across processes. It creates
+email drafts first and only sends through its application approval gate after
+an explicit user send instruction for that displayed draft. Never imply that a
+draft was delivered before the CLI confirms it.
 
 The standalone scripts under `skills/property-search/scripts/` remain available
 for direct testing of Weeks 2–8: `parse-property-query.ts`,
