@@ -13,15 +13,17 @@ export async function handleWhatsAppDispatch(
   event: InboundEvent, context: InboundContext, repoRoot: string,
   execute: typeof run = run,
 ): Promise<DispatchResult> {
-  if (event.channel !== "whatsapp") return undefined;
-  if (!context.sessionKey || !context.senderId) {
-    return { handled: true, text: "This WhatsApp conversation could not be identified. Please try again." };
+  // OpenClaw's `agent --agent ... --message` dispatch omits channel; route those
+  // terminal requests through the same application entry point as WhatsApp.
+  if (event.channel && event.channel !== "whatsapp") return undefined;
+  if (!context.sessionKey || (event.channel === "whatsapp" && !context.senderId)) {
+    return { handled: true, text: "This conversation could not be identified. Please try again." };
   }
   if (!repoRoot || !path.isAbsolute(repoRoot)) {
     return { handled: true, text: "The real estate assistant is unavailable. Please try again later." };
   }
   const ownerId = createHash("sha256").update(JSON.stringify([
-    "whatsapp", context.accountId || "default", context.sessionKey, context.senderId,
+    event.channel || "terminal", context.accountId || "default", context.sessionKey, context.senderId || "local-terminal",
   ])).digest("hex");
   try {
     const { stdout } = await execute(path.join(repoRoot, "node_modules/.bin/tsx"), [
