@@ -1,0 +1,12 @@
+{
+  "name": "idx-exchange-whatsapp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "peerDependencies": {
+    "openclaw": ">=2026.9.7"
+  },
+  "openclaw": {
+    "extensions": ["./index.ts"]
+  }
+}

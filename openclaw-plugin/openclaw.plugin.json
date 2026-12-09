@@ -1,0 +1,15 @@
+{
+  "id": "idx-exchange-whatsapp",
+  "name": "IDX Exchange WhatsApp",
+  "description": "Route admitted WhatsApp real estate messages to the existing TypeScript orchestrator",
+  "categories": ["other"],
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": { "repoRoot": { "type": "string" } },
+    "required": ["repoRoot"],
+    "additionalProperties": false
+  }
+}
