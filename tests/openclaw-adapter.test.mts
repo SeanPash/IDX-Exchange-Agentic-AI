@@ -28,8 +28,8 @@ describe("OpenClaw WhatsApp dispatch adapter", () => {
   it("routes channel-less OpenClaw terminal requests using the stable session key", async () => {
     execute.mockClear();
     const context = { sessionKey: "agent:main:week11-video" };
-    await handleWhatsAppDispatch({ content: "Draft a weekly market report for Pasadena." }, context, repoRoot, execute);
-    await handleWhatsAppDispatch({ content: "recipient@example.com" }, context, repoRoot, execute);
+    await handleWhatsAppDispatch({ channel: "terminal", content: "Draft a weekly market report for Pasadena." }, context, repoRoot, execute);
+    await handleWhatsAppDispatch({ channel: "terminal", content: "recipient@example.com" }, context, repoRoot, execute);
     expect(execute).toHaveBeenCalledTimes(2);
     expect(execute.mock.calls[0][1][2]).toBe(execute.mock.calls[1][1][2]);
     expect(execute.mock.calls[0][1][0]).toContain("scripts/whatsapp.ts");
