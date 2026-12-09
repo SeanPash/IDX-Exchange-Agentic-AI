@@ -2,7 +2,8 @@ import { classifyIntent, AgentName, Request } from "./classifyIntent";
 import { agentRegistry, AgentResult } from "./agents";
 import { getSession } from "../skills/property-search/session";
 
-export type OrchestrationResult = { response: string; executed: AgentName[] };
+export type OrchestrationSection = { agent: AgentName; heading: string; content: string; listings?: AgentResult["listings"]; semanticMatches?: AgentResult["semanticMatches"]; recommendations?: AgentResult["recommendations"] };
+export type OrchestrationResult = { response: string; executed: AgentName[]; sections?: OrchestrationSection[] };
 
 function failure(error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
@@ -28,6 +29,7 @@ export async function orchestrate(query: string, userId: string): Promise<Orches
   const completed: AgentResult[] = [];
   const blocks: string[] = [];
   const executed: AgentName[] = [];
+  const sections: OrchestrationSection[] = [];
   const outcomes = await Promise.allSettled(independent.map(async (request: Request) => {
     executed.push(request.agent);
     return agentRegistry[request.agent](request, { userId, completed: [] });
@@ -36,16 +38,28 @@ export async function orchestrate(query: string, userId: string): Promise<Orches
     const request = independent[index];
     if (outcome.status === "fulfilled") {
       completed.push(outcome.value);
-      blocks.push(`${label(request.agent, request.city)}\n\n${outcome.value.content}`);
-    } else blocks.push(`${label(request.agent, request.city)}\n\nUnable to complete this part: ${failure(outcome.reason)}`);
+      const heading = outcome.value.semanticMatches ? "Properties matching your description" : label(request.agent, request.city);
+      sections.push({ ...outcome.value, heading });
+      blocks.push(`${heading}\n\n${outcome.value.content}`);
+    } else {
+      const heading = label(request.agent, request.city);
+      const content = `Unable to complete this part: ${failure(outcome.reason)}`;
+      sections.push({ agent: request.agent, heading, content });
+      blocks.push(`${heading}\n\n${content}`);
+    }
   });
   const email = classification.requests.find(request => request.agent === "emailDraftAgent");
   if (email) {
     executed.push("emailDraftAgent");
     try {
       const result = await agentRegistry.emailDraftAgent(email, { userId, completed });
+      sections.push({ ...result, heading: "Email Draft" });
       blocks.push(result.content);
-    } catch (error) { blocks.push(`Email Draft\n\nUnable to complete this part: ${failure(error)}`); }
+    } catch (error) {
+      const content = `Unable to complete this part: ${failure(error)}`;
+      sections.push({ agent: "emailDraftAgent", heading: "Email Draft", content });
+      blocks.push(`Email Draft\n\n${content}`);
+    }
   }
-  return { response: blocks.join("\n\n"), executed };
+  return { response: blocks.join("\n\n"), executed, sections };
 }

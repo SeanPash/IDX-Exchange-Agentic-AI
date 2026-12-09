@@ -9,14 +9,16 @@ import { getSoldComps } from "../skills/property-search/getSoldComps";
 import { recommendProperties, formatRecommendations } from "../skills/property-search/recommendProperties";
 import { runRag } from "../rag/bridge";
 
-export type AgentResult = { agent: AgentName; content: string };
+export type AgentResult = { agent: AgentName; content: string; listings?: Awaited<ReturnType<typeof searchActiveListings>>; semanticMatches?: Awaited<ReturnType<typeof semanticSearch>>["matches"]; recommendations?: Awaited<ReturnType<typeof recommendProperties>> };
 export type AgentContext = { userId: string; completed: AgentResult[] };
 type Agent = (request: Request, context: AgentContext) => Promise<AgentResult>;
 
 const propertySearchAgent: Agent = async (request, { userId }) => {
   const description = /\b(?:charming|character|cozy|modern|spacious|mountain|natural light|quiet|luxury|style)\b/i.test(request.text);
   if (description && !/\bunder\s+\$?[\d,.]+[kKmM]?\b/i.test(request.text)) {
-    return { agent: "propertySearchAgent", content: formatSemanticResults(await semanticSearch(request.text)) };
+    const result = await semanticSearch(request.text);
+    updateSession(userId, { lastResults: result.matches.map(({ listing }) => ({ L_ListingID: listing.L_ListingID })) as Awaited<ReturnType<typeof searchActiveListings>> });
+    return { agent: "propertySearchAgent", content: formatSemanticResults(result), semanticMatches: result.matches };
   }
   const response = await handlePropertySearch(userId, request.text);
   if (response === "What property type or minimum number of bedrooms would you like?") {
@@ -24,10 +26,12 @@ const propertySearchAgent: Agent = async (request, { userId }) => {
     if (city && maxPrice !== null) {
       const listings = await searchActiveListings({ city, maxPrice, ...preferences });
       updateSession(userId, { lastResults: listings });
-      return { agent: "propertySearchAgent", content: formatPropertyCards(listings) };
+      return { agent: "propertySearchAgent", content: formatPropertyCards(listings), listings };
     }
   }
-  return { agent: "propertySearchAgent", content: response };
+  const listings = getSession(userId).lastResults;
+  return { agent: "propertySearchAgent", content: response,
+    ...(listings && response === formatPropertyCards(listings) ? { listings } : {}) };
 };
 
 const marketStatsAgent: Agent = async request => {
@@ -47,13 +51,13 @@ const marketStatsAgent: Agent = async request => {
 
 const recommendationAgent: Agent = async (request, { userId }) => {
   const results = getSession(userId).lastResults;
-  const ordinal = request.text.match(/\b(first|second|third|1st|2nd|3rd)\s+(?:listing|property|home)\b/i)?.[1]?.toLowerCase();
-  const position = ordinal ? ({ first: 0, second: 1, third: 2, "1st": 0, "2nd": 1, "3rd": 2 } as Record<string, number>)[ordinal] : 0;
+  const ordinal = request.text.match(/\b(first|second|third|fourth|fifth|1st|2nd|3rd|4th|5th)\s+(?:listing|property|home)\b/i)?.[1]?.toLowerCase();
+  const position = ordinal ? ({ first: 0, second: 1, third: 2, fourth: 3, fifth: 4, "1st": 0, "2nd": 1, "3rd": 2, "4th": 3, "5th": 4 } as Record<string, number>)[ordinal] : 0;
   const id = request.listingId || results?.[position]?.L_ListingID;
   if (!id) return { agent: "recommendationAgent", content: "Which MLS listing would you like similar properties for?" };
   const result = await recommendProperties(String(id));
   const formatted = formatRecommendations(result).replace(/^Similarity:.*\n/gm, "");
-  return { agent: "recommendationAgent", content: formatted };
+  return { agent: "recommendationAgent", content: formatted, recommendations: result };
 };
 
 const ragAgent: Agent = async request => {

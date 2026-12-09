@@ -12,7 +12,7 @@ export type PropertyFilters = {
 
 export function parsePropertyQuery(query: string): PropertyFilters {
   const cityMatch = query.match(
-    /in ([A-Za-z\s]+?)(?:\s+under|\s+with|\s+at|$)/i
+    /in ([A-Za-z\s]+?)(?:\s+under|\s+with|\s+at|[?.!,]|$)/i
   );
 
   const hoaMatch = query.match(
