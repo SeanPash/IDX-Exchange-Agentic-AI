@@ -105,8 +105,10 @@ describe("Week 11 orchestration and WhatsApp email workflow", () => {
     const user = owner();
     updateSession(user, { lastResults: [listing as never], conversationStep: 1 });
     vi.mocked(recommendProperties).mockResolvedValue({ target: { L_ListingID: "42" }, candidateCount: 2, matches: [
-      { listing: { L_ListingID: "a", L_Address: "1 Oak", L_City: "Irvine", L_SystemPrice: 900000 }, comps: { compPrice: null, compCount: 0, deltaPct: null, message: "No recent comparable sales are available." } },
-      { listing: { L_ListingID: "b", L_Address: "2 Oak", L_City: "Irvine", L_SystemPrice: 950000 }, comps: { compPrice: 940000, compCount: 3, deltaPct: 1.1, message: null } },
+      { listing: { L_ListingID: "a", L_Address: "1 Oak", L_City: "Irvine", L_SystemPrice: 900000 }, score: 80, structuredScore: 45, semanticScore: 35,
+        comps: { compPrice: null, compCount: 0, deltaPct: null, message: "No recent comparable sales are available." } },
+      { listing: { L_ListingID: "b", L_Address: "2 Oak", L_City: "Irvine", L_SystemPrice: 950000 }, score: 70, structuredScore: 40, semanticScore: 30,
+        comps: { compPrice: 940000, compCount: 3, deltaPct: 1.1, message: null } },
     ] } as never);
     const result = await orchestrate("Draft an email with properties similar to the first listing to reader@example.com", user);
     expect(result.response.indexOf("1 Oak")).toBeLessThan(result.response.indexOf("2 Oak"));
@@ -114,5 +116,28 @@ describe("Week 11 orchestration and WhatsApp email workflow", () => {
     expect(result.response).toContain("3 qualifying sold comps");
     expect((await listDrafts(user))[0].status).toBe("pending_approval");
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("does not retry a failed market source or change an unsupported reporting period", async () => {
+    const first = owner();
+    vi.mocked(getMarketSummary).mockRejectedValueOnce(new Error("database unavailable"));
+    const failure = await orchestrate("Draft a weekly market report for Pasadena", first);
+    expect(failure.response).toContain("no email draft was created");
+    expect(getMarketSummary).toHaveBeenCalledTimes(1);
+    expect(await listDrafts(first)).toHaveLength(0);
+    const second = owner();
+    const period = await orchestrate("Draft an email about Pasadena market prices during 2020", second);
+    expect(period.response).toContain("requested reporting period is unavailable");
+    expect(await listDrafts(second)).toHaveLength(0);
+  });
+
+  it("reports failed delivery without exposing transport details or retrying", async () => {
+    const user = owner();
+    await orchestrate("Draft a weekly market report for Pasadena to reader@example.com", user);
+    vi.mocked(sendEmail).mockRejectedValueOnce(new Error("SMTP password secret"));
+    expect(await onWhatsAppMessage("Send this email", user)).toContain("not confirmed");
+    expect((await listDrafts(user))[0].status).toBe("failed");
+    expect(await onWhatsAppMessage("Send this email", user)).not.toContain("was sent");
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 });

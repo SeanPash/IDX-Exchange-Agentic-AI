@@ -180,7 +180,7 @@ export async function approveAndSend(ownerId: string, message: string, sender: E
 }
 
 export function previewDraft(draft: EmailDraft): string {
-  return ["Email Draft", `Draft ID: ${draft.id}`, `To: ${draft.recipient || "Recipient needed"}`,
+  return [`Draft ID: ${draft.id}`, `To: ${draft.recipient || "Recipient needed"}`,
     `Subject: ${draft.subject}`, "", draft.body, "", "Status: Pending approval",
     draft.recipient ? 'Reply "Send this email" to approve, or "Cancel this email" to discard it.'
       : "Provide a recipient email address to view the complete draft before approval."].join("\n");

@@ -64,10 +64,14 @@ export async function composeEmailDraft(request: Request, userId: string, comple
     }
   } else if (property) content = await propertyEmail(text, userId);
   else if (market) {
+    const marketResult = completed.find(result => result.agent === "marketStatsAgent");
+    if (marketResult && /requested reporting period cannot be answered/i.test(marketResult.content)) {
+      return "The requested reporting period is unavailable, so no market email draft was created.";
+    }
     const city = request.city || session.city;
     if (!city) content = "Which city should the market report cover?";
     else {
-      const previous = completed.find(result => result.agent === "marketStatsAgent")?.marketSummary;
+      const previous = marketResult?.marketSummary;
       const summary = previous === undefined ? await getMarketSummary(city) : previous;
       content = weeklyMarketReport(city, summary);
       if (!/\bweekly\b/i.test(text)) content.subject = `${city} market summary`;

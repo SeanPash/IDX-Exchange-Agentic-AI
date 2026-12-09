@@ -62,6 +62,7 @@ export async function orchestrate(query: string, userId: string): Promise<Orches
   const blocks: string[] = [];
   const executed: AgentName[] = [];
   const sections: OrchestrationSection[] = [];
+  const failed = new Set<AgentName>();
   const outcomes = await Promise.allSettled(independent.map(async (request: Request) => {
     executed.push(request.agent);
     return agentRegistry[request.agent](request, { userId, completed: [] });
@@ -74,6 +75,7 @@ export async function orchestrate(query: string, userId: string): Promise<Orches
       sections.push({ ...outcome.value, heading });
       blocks.push(`${heading}\n\n${outcome.value.content}`);
     } else {
+      failed.add(request.agent);
       const heading = label(request.agent, request.city);
       const content = `Unable to complete this part: ${failure(outcome.reason)}`;
       sections.push({ agent: request.agent, heading, content });
@@ -84,11 +86,16 @@ export async function orchestrate(query: string, userId: string): Promise<Orches
   if (email) {
     executed.push("emailDraftAgent");
     try {
+      const requiredFailure = (failed.has("marketStatsAgent") && /\b(?:market|housing|sales|statistics|report|price trends?)\b/i.test(email.text)) ||
+        (failed.has("recommendationAgent") && /\b(?:recommend|similar)\b/i.test(email.text)) ||
+        (failed.has("propertySearchAgent") && /\b(?:listing alert|this search|saved search)\b/i.test(email.text));
+      if (requiredFailure) throw new Error("A required data source failed, so no email draft was created.");
       const result = await agentRegistry.emailDraftAgent(email, { userId, completed });
       sections.push({ ...result, heading: "Email Draft" });
       blocks.push(result.content);
     } catch (error) {
-      const content = `Unable to complete this part: ${failure(error)}`;
+      const content = (error as Error).message === "A required data source failed, so no email draft was created."
+        ? (error as Error).message : `Unable to complete this part: ${failure(error)}`;
       sections.push({ agent: "emailDraftAgent", heading: "Email Draft", content });
       blocks.push(`Email Draft\n\n${content}`);
     }

@@ -10,6 +10,7 @@ function cityFrom(text: string): string | undefined {
     /\bin\s+([A-Za-z][A-Za-z\s]*?)(?=\s+(?:under|below|with|for|and|housing|home|market|prices|sales|trends|during|over|this|last)\b|[?.!,]|$)/i,
     /\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+(?:housing|home|real estate)\s+market\b/,
     /\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+market report\b/,
+    /\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)\s+market\s+(?:prices|trends)\b/,
     /\b(?:market|prices|sales|trends)\s+(?:for|of)\s+([A-Za-z][A-Za-z\s]*?)(?=[?.!,]|$)/i,
     /\bmarket report\s+(?:for|of)\s+([A-Za-z][A-Za-z\s]*?)(?=\s+to\s+\S+@|[?.!,]|$)/i,
   ];

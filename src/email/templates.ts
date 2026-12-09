@@ -39,15 +39,13 @@ export function listingDigest(city: string, listings: ListingRow[], filters: { m
     `${city} Current Listing Digest`,
     criteria ? `Saved search: ${criteria}` : "Saved search: current session preferences",
     "These are currently active matches. New-listing dates have not been verified, so this is not a newly listed alert.",
-    "",
   ];
-  if (!listings.length) lines.push("No matching active listings were found.");
-  else lines.push(...listings.slice(0, 5).map((item, index) => [
+  const items = !listings.length ? ["No matching active listings were found."] : listings.slice(0, 5).map((item, index) => [
     `${index + 1}. ${[item.L_Address, item.L_City].filter(Boolean).join(", ") || "Address unavailable"}`,
     `MLS ${item.L_ListingID} | ${money(item.price)} | ${item.beds ?? "?"} beds | ${item.baths ?? "?"} baths | ${item.sqft ?? "?"} sqft`,
     item.type ? `Type: ${item.type}` : null,
-  ].filter(Boolean).join("\n")));
-  return { subject: `${city} Current Listing Digest`, body: lines.join("\n\n") };
+  ].filter(Boolean).join("\n"));
+  return { subject: `${city} Current Listing Digest`, body: `${lines.join("\n")}\n\n${items.join("\n\n")}` };
 }
 
 export type PropertyDetail = {
@@ -94,13 +92,12 @@ export function propertySummary(item: PropertyDetail, comps: Awaited<ReturnType<
 }
 
 export function recommendationDigest(result: Awaited<ReturnType<typeof recommendProperties>>): EmailContent {
-  const lines = [`Recommended Properties Similar to MLS ${result.target.L_ListingID}`, ""];
-  if (!result.matches.length) lines.push("No usable comparable active listings were found.");
-  else lines.push(...result.matches.slice(0, 5).map(({ listing, comps }, index) => [
+  const heading = `Recommended Properties Similar to MLS ${result.target.L_ListingID}`;
+  const items = !result.matches.length ? ["No usable comparable active listings were found."] : result.matches.slice(0, 5).map(({ listing, comps }, index) => [
     `${index + 1}. ${[listing.L_Address, listing.L_City].filter(Boolean).join(", ") || "Address unavailable"} (MLS ${listing.L_ListingID})`,
     `${money(listing.L_SystemPrice)} | ${listing.L_Keyword2 ?? "?"} beds | ${listing.LM_Dec_3 ?? "?"} baths | ${listing.LM_Int2_3 ?? "?"} sqft`,
     comps.compPrice === null ? comps.message || "No valid recent comps for price validation."
       : `Comp-supported value: ${money(comps.compPrice)} from ${comps.compCount} qualifying sold comps${comps.deltaPct === null ? "" : `; listing is ${Math.abs(comps.deltaPct)}% ${comps.deltaPct < 0 ? "below" : comps.deltaPct > 0 ? "above" : "at"} that value`}.`,
-  ].join("\n")));
-  return { subject: `Recommended Properties Similar to MLS ${result.target.L_ListingID}`, body: lines.join("\n\n") };
+  ].join("\n"));
+  return { subject: heading, body: `${heading}\n\n${items.join("\n\n")}` };
 }

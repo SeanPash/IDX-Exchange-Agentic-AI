@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import { promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { approveAndSend, cancelDraft, createDraft, editDraft, explicitEmailAction, getDraft, listDrafts, previewDraft, validRecipient } from "../src/email/drafts";
 
@@ -69,6 +73,28 @@ describe("Week 11 persistent email approval", () => {
     expect((await getDraft(user, draft.id))?.status).toBe("sent");
     await approveAndSend(user, `Send draft ${draft.id}`, send);
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("honors an independent filesystem draft lock", async () => {
+    const user = owner(), draft = await createDraft(user, "reader@example.com", "Subject", "Body");
+    const folder = path.join(os.tmpdir(), `idx-exchange-week11-email-${createHash("sha256").update(user).digest("hex")}`);
+    const lock = path.join(folder, `${draft.id}.json.lock`);
+    await fs.mkdir(lock);
+    try {
+      const send = sender();
+      expect(await approveAndSend(user, `Send draft ${draft.id}`, send)).toContain("already being processed");
+      expect(send).not.toHaveBeenCalled();
+      expect((await getDraft(user, draft.id))?.status).toBe("pending_approval");
+    } finally { await fs.rmdir(lock); }
+  });
+
+  it("sends only the recipient and content shown in the latest edited preview", async () => {
+    const user = owner(), draft = await createDraft(user, "first@example.com", "First subject", "First body");
+    const changed = await editDraft(user, draft.id, { recipient: "second@example.com", subject: "Second subject", body: "Second body" });
+    expect(previewDraft(changed)).toContain("second@example.com");
+    const send = sender();
+    expect(await approveAndSend(user, `Send draft ${draft.id}`, send)).toContain("second@example.com");
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ recipient: "second@example.com", subject: "Second subject", body: "Second body" }));
   });
 
   it("marks a delivery failure without retrying or claiming success", async () => {
